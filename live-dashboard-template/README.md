@@ -16,10 +16,16 @@ and five tabs: **Help** (emergency numbers and help points), **News**, **Add** (
 | Status | The bar's level (normal, watch, warning, severe) and message |
 | Help · News · Info | Emergency numbers, news headlines, questions and answers, links |
 | Look | Name, tagline, logo, languages, the four colours, font, map style, start view, live sheet |
+| 🤖 Use your AI | Copy a ready-made request to any AI chat, paste the answer back, apply |
 | Save / load | Download `my-dashboard.js`, export or import JSON/CSV, start blank, undo |
 
 Edits stay in your browser until you press **Download my-dashboard.js** and put that file
 in this folder, in place of the old one.
+
+**With your AI:** press **✎ Edit → 🤖 Use your AI**, say what you want, copy the request into
+ChatGPT, Claude, Gemini or any AI chat, paste its answer back and press **Apply**. With an AI
+that can open this folder (Claude Code, Codex, Cursor, Copilot), just ask it: `AGENTS.md` tells it
+how this dashboard is built, so it can also change the look or add features.
 
 **By hand:** open `my-dashboard.js` in any text editor. Every setting is explained there.
 

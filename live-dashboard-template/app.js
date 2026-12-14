@@ -289,7 +289,8 @@
   // ---- editor
   $("#edit-btn").addEventListener("click", () => openEditor("pins"));
   let edTab = "pins";
-  const ED_TABS = [["pins", "Pins"], ["layers", "Layers"], ["status", "Status"], ["lists", "Help · News · Info"], ["look", "Look"], ["file", "Save / load"]];
+  let aiAsk = "";
+  const ED_TABS = [["pins", "Pins"], ["ai", "🤖 Use your AI"], ["layers", "Layers"], ["status", "Status"], ["lists", "Help · News · Info"], ["look", "Look"], ["file", "Save / load"]];
   /** One text field per language. data-path says where it goes in cfg. */
   function biField(label, path, value, opts = {}) {
     const langs = cfg.languages;
@@ -337,6 +338,14 @@
         <p class="hint">In Google Sheets: File → Share → Publish to web → choose CSV → copy the link. Columns: layer, title, lat, lng, level, note, time, source, link.</p>
         ${field("Published CSV link", "sheetCsvUrl", cfg.sheetCsvUrl, "url")}${field("Reload every (minutes)", "refreshMinutes", cfg.refreshMinutes, "number", 'min="1"')}
         <button type="button" class="btn ghost" data-act="reload-sheet">↻ Load the sheet now</button></div>`;
+    } else if (edTab === "ai") {
+      body = `<p class="hint">Let ChatGPT, Claude, Gemini or any AI chat make the changes for you.</p>
+        <label>1. Say what you want <textarea id="ai-ask" rows="3" placeholder="e.g. Make this a dashboard for Chiang Mai air quality: layers for PM2.5, fires and clinics, Thai and English, local emergency numbers">${esc(aiAsk)}</textarea></label>
+        <button type="button" class="btn" data-act="ai-copy">📋 2. Copy the request for your AI</button>
+        <p class="hint">3. Paste it into your AI chat. It answers with your updated dashboard in a code block.</p>
+        <label>4. Paste the AI's whole answer here <textarea id="ai-answer" rows="5" placeholder="Paste the AI's reply (the code block is enough)"></textarea></label>
+        <button type="button" class="btn" data-act="ai-apply">✓ 5. Apply it to my dashboard</button>
+        <p class="hint">Not happy? <b>Save / load → Undo all browser edits</b> goes back to your file. Using an AI that can open this folder (Claude Code, Codex, Cursor, Copilot)? Just ask it: the folder's <b>AGENTS.md</b> tells it how this template works.</p>`;
     } else if (edTab === "file") {
       body = `<p class="hint">Edits are saved in this browser only. To keep them for good or share the dashboard, download <b>my-dashboard.js</b> and put it in this folder in place of the old one.</p>
         <div class="btns"><button type="button" class="btn" data-act="dl-js">⬇ Download my-dashboard.js</button>
@@ -446,6 +455,22 @@
     else if (act === "set-center") { if (!map) return; const c = map.getCenter(); cfg.center = [+c.lat.toFixed(5), +c.lng.toFixed(5)]; cfg.zoom = +map.getZoom().toFixed(1); save(); toast("Start view saved."); }
     else if (act === "reload-sheet") { await loadSheet(true); }
     else if (act === "dl-js") { download("my-dashboard.js", `/*\n * YOUR LIVE DASHBOARD — made with the ✎ Edit button. Edit by hand or with the editor again.\n */\nwindow.MY_DASHBOARD = ${JSON.stringify(cfg, null, 2)};\n`, "text/javascript"); toast("Downloaded. Put it in this folder in place of the old my-dashboard.js."); }
+    else if (act === "ai-copy") {
+      aiAsk = $("#ai-ask").value.trim();
+      if (!aiAsk) { $("#ai-ask").focus(); return toast("First write what you want changed."); }
+      const prompt = aiPrompt(aiAsk);
+      try { await navigator.clipboard.writeText(prompt); toast("Copied. Paste it into your AI chat."); }
+      catch { download("request-for-ai.txt", prompt, "text/plain"); toast("Couldn't copy, so it was downloaded as a text file."); }
+    } else if (act === "ai-apply") {
+      try {
+        const next = readAiAnswer($("#ai-answer").value);
+        if (!Array.isArray(next.items) && !Array.isArray(next.layers)) throw new Error("the answer has no items or layers");
+        cfg = next; normalise(cfg); if (!cfg.languages.includes(lang)) lang = cfg.languages[0];
+        hidden = new Set(); save(); refreshAll(); setBasemap(); loadSheet(false);
+        if (map) map.jumpTo({ center: [cfg.center[1], cfg.center[0]], zoom: cfg.zoom });
+        openEditor("ai"); toast(`Applied: ${cfg.items.length} pins, ${cfg.layers.length} layers. Download my-dashboard.js to keep it.`);
+      } catch (err) { toast("Couldn't use that answer: " + err.message + ". Ask the AI for the whole JSON in one code block."); }
+    }
     else if (act === "dl-cfg") download("dashboard.json", JSON.stringify(cfg, null, 2), "application/json");
     else if (act === "dl-json") download("data.json", JSON.stringify(allItems(), null, 2), "application/json");
     else if (act === "dl-csv") download("data.csv", toCsv(allItems()), "text/csv");
@@ -492,6 +517,44 @@
   function csvItems(text) {
     return parseCsv(text).map((o) => ({ ...o, id: o.id || uid(), lat: parseFloat(o.lat ?? o.latitude), lng: parseFloat(o.lng ?? o.lon ?? o.longitude), level: LEVELS.includes((o.level || "").toLowerCase()) ? o.level.toLowerCase() : "normal" }))
       .filter((o) => Number.isFinite(o.lat) && Number.isFinite(o.lng));
+  }
+
+  // ---- "Use your AI": a copy-paste round trip with any AI chat
+  function aiPrompt(ask) {
+    return `You are helping me edit a live map dashboard made from the "Live dashboard" template (Sanroo style).
+Its content is the JSON below. Change it to do what I ask, then reply with the WHOLE updated JSON in ONE \`\`\`json code block. Valid JSON only: no comments, no trailing commas, no "..." placeholders.
+
+WHAT I WANT:
+${ask}
+
+RULES:
+- Keep the same structure and field names. Don't remove things I didn't ask about.
+- Text can be a plain string, or one per language like {"en": "Road closed", "th": "ถนนปิด"}. "languages" lists the languages in use, e.g. ["en"] or ["en","th"] (first = default). When there are two, give every text both.
+- "layers": the chips. Each {"id": "short-id", "name": text, "icon": "emoji", "color": "#hex"}.
+- "items": the pins. Each needs "id" (unique), "layer" (a layer id), "title", "lat" and "lng" (numbers). Optional: "level" ("normal" | "watch" | "warning" | "severe"), "note", "time" ("YYYY-MM-DDTHH:MM"), "source", "link", "icon".
+- "status": {"level": one of the four levels, "message": text} is the coloured bar at the top.
+- "hotlines" [{name, phone}], "news" [{title, time, link}], "faq" [{q, a}], "links" [{label, url}].
+- "colors": background, panel, accent, action as "#hex". "font": a Google Fonts name. "basemap": "dark", "light" or "streets". "center": [latitude, longitude], "zoom": a number.
+- "sheetCsvUrl": a published Google Sheet CSV link, or "".
+- Use real, accurate coordinates and real phone numbers. Don't invent facts. If you aren't sure of something, leave it out and tell me after the code block what to check.
+
+CURRENT JSON:
+\`\`\`json
+${JSON.stringify(cfg, null, 2)}
+\`\`\`
+`;
+  }
+  /** The JSON inside an AI reply, a downloaded my-dashboard.js, or plain JSON. */
+  function readAiAnswer(text) {
+    if (!text.trim()) throw new Error("nothing was pasted");
+    const block = text.match(/```(?:json|js|javascript)?\s*([\s\S]*?)```/i);
+    let t = (block ? block[1] : text).trim();
+    t = t.replace(/^[\s\S]*?window\.MY_DASHBOARD\s*=\s*/, "").replace(/;\s*$/, "");
+    const a = t.indexOf("{"), b = t.lastIndexOf("}");
+    if (a < 0 || b < a) throw new Error("no JSON found");
+    const data = JSON.parse(t.slice(a, b + 1));
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("that isn't the dashboard's settings");
+    return data;
   }
 
   // ---- live sheet

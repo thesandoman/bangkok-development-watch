@@ -248,6 +248,58 @@
     cfg = clone(FILE); normalise(cfg); changed({ rebuild: true }); toast("Back to my-places.js.");
   });
 
+  // ---- "Use your AI": a copy-paste round trip with any AI chat
+  $("#ai-copy").addEventListener("click", async () => {
+    const ask = $("#ai-ask").value.trim();
+    if (!ask) { $("#ai-ask").focus(); return toast("First write what you want changed."); }
+    const prompt = aiPrompt(ask);
+    try { await navigator.clipboard.writeText(prompt); toast("Copied. Paste it into your AI chat."); }
+    catch { download("request-for-ai.txt", prompt, "text/plain"); toast("Couldn't copy, so it was downloaded as a text file instead."); }
+  });
+  $("#ai-apply").addEventListener("click", () => {
+    try {
+      const next = readAiAnswer($("#ai-answer").value);
+      if (!Array.isArray(next.places)) throw new Error("the answer has no places list");
+      const before = cfg.places.length;
+      cfg = next; normalise(cfg); changed({ rebuild: true });
+      $("#ai-answer").value = "";
+      toast(`Applied: ${before} → ${cfg.places.length} places. Download my-places.js to keep it.`);
+    } catch (err) { toast("Couldn't use that answer: " + err.message + ". Ask the AI to reply with the whole JSON in one code block."); }
+  });
+  function aiPrompt(ask) {
+    return `You are helping me edit a map web page made from the "Discover map" template.
+Its content is the JSON below. Change it to do what I ask, then reply with the WHOLE updated JSON in ONE \`\`\`json code block. Valid JSON only: no comments, no trailing commas, no "..." placeholders.
+
+WHAT I WANT:
+${ask}
+
+RULES:
+- Keep the same structure and field names. Don't remove places, categories or settings I didn't ask about.
+- Each place needs "id" (unique short text), "title", and a position: "lat" and "lng" numbers, or "mapLink" (a full Google Maps link containing @lat,lng). Use real, accurate coordinates; if you are not sure of a place's position, leave lat/lng out, keep the place, and tell me which ones to check.
+- "category" must be the "id" of one of the categories. To add a filter chip, add to "categories": {"id": "short-id", "label": "Name", "icon": "emoji"}.
+- Optional place fields: icon (emoji), when, where, price, free (true/false), featured (true/false, gold pin), full (true/false, faded), area (true/false, dashed "roughly here" pin), link (URL), image (picture URL), note.
+- colors.brand / colors.highlight / colors.background are hex colours like "#0f6b5c". font is a Google Fonts name. lang is "en" or "th". center is [latitude, longitude].
+- Don't invent facts like prices, dates or opening hours. If you don't know, leave the field empty and say so after the code block.
+
+CURRENT JSON:
+\`\`\`json
+${JSON.stringify(cfg, null, 2)}
+\`\`\`
+`;
+  }
+  /** The JSON inside an AI reply, a downloaded my-places.js, or plain JSON. */
+  function readAiAnswer(text) {
+    if (!text.trim()) throw new Error("nothing was pasted");
+    const block = text.match(/```(?:json|js|javascript)?\s*([\s\S]*?)```/i);
+    let t = (block ? block[1] : text).trim();
+    t = t.replace(/^[\s\S]*?window\.MY_MAP\s*=\s*/, "").replace(/;\s*$/, "");
+    const a = t.indexOf("{"), b = t.lastIndexOf("}");
+    if (a < 0 || b < a) throw new Error("no JSON found");
+    const data = JSON.parse(t.slice(a, b + 1));
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("that isn't the map's settings");
+    return data;
+  }
+
   function parseCsv(text) {
     const rows = []; let row = [], cell = "", q = false;
     for (let i = 0; i < text.length; i++) {

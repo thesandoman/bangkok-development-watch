@@ -22,6 +22,22 @@ Each folder works on its own, so you can copy just the one you need.
 
 You need an internet connection: the map engine and the map pictures load from the web.
 
+## Use your own AI to fill it in or change it
+
+**Any AI chat (ChatGPT, Claude, Gemini…):** press **✎ Edit → 🤖 Use your AI**, write what you
+want ("add 20 cafés in Chiang Mai", "make it a Thai and English air-quality dashboard",
+"use dark blue"), press **Copy the request**, paste it into your AI, then paste its answer back
+and press **Apply**. The request already carries your current content and the rules the AI
+needs, so it answers with a complete, working update. Then download your file as usual.
+
+**An AI that can open this folder (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI):**
+open the folder in it and just ask, for your information *or* for changes to how the page
+looks and works ("add a phone number to each card", "put the list beside the map on desktop").
+`AGENTS.md` tells these tools how the templates are built and what to keep working;
+`CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` point them to it.
+
+Check what any AI adds, especially map positions, phone numbers and opening hours.
+
 ## Put it online for free
 
 Any static web host works, because each template is just a folder of files.

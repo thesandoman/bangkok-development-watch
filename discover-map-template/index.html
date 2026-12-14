@@ -41,6 +41,7 @@
     <button type="button" role="tab" data-tab="places" aria-selected="true">Places</button>
     <button type="button" role="tab" data-tab="cats" aria-selected="false">Categories</button>
     <button type="button" role="tab" data-tab="page" aria-selected="false">Page &amp; look</button>
+    <button type="button" role="tab" data-tab="ai" aria-selected="false">🤖 Use your AI</button>
     <button type="button" role="tab" data-tab="file" aria-selected="false">Save / load</button>
   </nav>
 
@@ -69,6 +70,20 @@
     </div>
     <label>Font (Google Fonts name) <input id="f-font" placeholder="Anuphan" /></label>
     <button type="button" class="btn ghost" id="f-center">📍 Use the current map view as the start view</button>
+  </div>
+
+  <div class="ed-pane" data-pane="ai" hidden>
+    <p class="ed-hint">Let ChatGPT, Claude, Gemini or any AI chat make the changes for you.</p>
+    <label>1. Say what you want
+      <textarea id="ai-ask" rows="3" placeholder="e.g. Add 10 rooftop bars in Bangkok with their opening hours, make the colours dark blue, and add a 'Nightlife' category"></textarea>
+    </label>
+    <button type="button" class="btn" id="ai-copy">📋 2. Copy the request for your AI</button>
+    <p class="ed-hint">3. Paste it into your AI chat. It answers with your updated map in a code block.</p>
+    <label>4. Paste the AI's whole answer here
+      <textarea id="ai-answer" rows="5" placeholder="Paste the AI's reply (the code block is enough)"></textarea>
+    </label>
+    <button type="button" class="btn" id="ai-apply">✓ 5. Apply it to my map</button>
+    <p class="ed-hint">Not happy? <b>Save / load → Undo all browser edits</b> goes back to your file. Using an AI that can open this folder (Claude Code, Codex, Cursor, Copilot)? Just ask it: the folder's <b>AGENTS.md</b> tells it how this template works.</p>
   </div>
 
   <div class="ed-pane" data-pane="file" hidden>

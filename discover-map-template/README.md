@@ -14,10 +14,16 @@ and a Map / List switch. Use it for events, shops, cafés, volunteer spots, anyt
 | Places | Add, edit or delete places |
 | Categories | The filter chips (icon, id, name), and whether to show a "Free" chip |
 | Page & look | Title, intro line, language of the map's own words, colours, font, start view |
+| 🤖 Use your AI | Copy a ready-made request to any AI chat, paste the answer back, apply |
 | Save / load | Download `my-places.js`, export or import JSON/CSV, start blank, undo |
 
 Edits stay in your browser until you press **Download my-places.js** and put that file in
 this folder, in place of the old one.
+
+**With your AI:** press **✎ Edit → 🤖 Use your AI**, say what you want, copy the request into
+ChatGPT, Claude, Gemini or any AI chat, paste its answer back and press **Apply**. With an AI
+that can open this folder (Claude Code, Codex, Cursor, Copilot), just ask it: `AGENTS.md` tells it
+how this map is built, so it can also change the look or add features.
 
 **By hand:** open `my-places.js` in any text editor. Every setting is explained there.
 
