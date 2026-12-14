@@ -49,6 +49,11 @@ to refresh the page, and, if they used the on-page editor before, to press
 **✎ Edit → Save / load → Undo all browser edits** so the page reads the new file instead of
 the edits stored in their browser.
 
+## Changelog
+
+When you change how a template works or looks (not just the person's content), add a short
+entry to `CHANGELOG.md`: what changed, in plain words.
+
 ## Publishing
 
 It's a static folder. GitHub Pages, Netlify or Cloudflare Pages all work: see `README.md`.

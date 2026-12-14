@@ -50,6 +50,10 @@ Any static web host works, because each template is just a folder of files.
 Remember to replace `my-dashboard.js` / `my-places.js` with your downloaded copy first, or
 visitors will see the example content.
 
+## What changed
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## Licence
 
 MIT (see [LICENSE](LICENSE)). The map engine (MapLibre GL, BSD) and the map data
