@@ -6,24 +6,22 @@
 <meta name="theme-color" content="#0a2217" />
 <title>Live Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css" />
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<a class="skip" href="#tabbar">Skip the map</a>
+<a class="skip" href="#cards">Skip the map, go to the project list</a>
 
-<div id="ticker" class="ticker" role="region" aria-label="Latest news" hidden><div class="tk-track" id="tk-track"></div></div>
+<button type="button" id="ticker" class="ticker" aria-label="Latest news. Press to pause or play" aria-pressed="false" hidden><span class="tk-icon" aria-hidden="true"></span><span class="tk-window"><span class="tk-track" id="tk-track"></span></span></button>
 
 <header class="top">
   <div class="brand"><span id="logo" class="logo" aria-hidden="true"></span><span class="brand-text"><b id="name"></b><small id="tagline"></small></span></div>
   <form class="search" id="search" role="search" autocomplete="off">
     <span class="search-icon" aria-hidden="true">⌕</span>
-    <input id="q" type="search" aria-label="Search pins" />
+    <input id="q" type="search" aria-label="Search projects" />
   </form>
   <button id="lang" class="pill" type="button" aria-label="Change language" hidden></button>
-  <button id="edit-btn" class="pill" type="button">✎ <span class="hide-sm">Edit</span></button>
+  <button id="edit-btn" class="pill" type="button" aria-label="Edit">✎ <span class="hide-sm">Edit</span></button>
 </header>
-<ul id="results" class="results" hidden></ul>
 
 <button type="button" id="sitbar" class="sitbar">
   <span class="sit-main" id="sit-main" aria-live="polite"></span>
@@ -33,18 +31,36 @@
 
 <div class="chipbar" id="chipbar" role="toolbar" aria-label="Map layers"></div>
 
-<div class="side">
+<main class="panel" id="panel" aria-label="Projects">
+  <section class="metrics" id="metrics" aria-label="The city in numbers"></section>
+  <p class="none" id="none" role="status" hidden></p>
+  <div class="cards" id="cards" tabindex="-1"></div>
+</main>
+
+<div class="side" role="group" aria-label="Map controls">
+  <button id="btn-3d" class="round" type="button" aria-pressed="true" data-tip="Tilt into 3D">3D</button>
+  <button id="btn-sat" class="round" type="button" aria-pressed="false" aria-label="Satellite" data-tip="Satellite">🛰️</button>
+  <button id="btn-city" class="round" type="button" aria-label="See the whole city" data-tip="Whole city">⤢</button>
   <div class="zoom-ctl"><button id="btn-zin" type="button" aria-label="Zoom in">+</button><button id="btn-zout" type="button" aria-label="Zoom out">−</button></div>
-  <button id="btn-me" class="round" type="button" aria-label="My location">◎</button>
+  <button id="btn-me" class="round" type="button" aria-label="My location" data-tip="My location">◎</button>
 </div>
 
+<section class="years" id="years" aria-label="Look ahead by year">
+  <button type="button" id="yr-play" class="yr-play" aria-label="Play the years">▶</button>
+  <div class="yr-mid">
+    <p class="yr-text" id="yr-text" aria-live="polite"></p>
+    <input type="range" id="yr" min="2026" max="2034" step="1" value="2026" aria-label="Year" />
+    <div class="yr-ticks" id="yr-ticks" aria-hidden="true"></div>
+  </div>
+</section>
+
 <div id="map" role="region" aria-label="Map"></div>
-<div class="keystrip" id="keystrip" role="region" aria-label="Key"></div>
+<div id="tip" class="tip" hidden></div>
 
 <nav class="tabbar" id="tabbar" aria-label="Menu">
   <button class="tab" type="button" data-tab="help"><span aria-hidden="true">🆘</span><small data-t="help"></small></button>
   <button class="tab" type="button" data-tab="news"><span aria-hidden="true">📰</span><small data-t="news"></small></button>
-  <button class="tab primary" type="button" data-tab="add"><span aria-hidden="true">＋</span><small data-t="add"></small></button>
+  <button class="tab primary" type="button" data-tab="tour" aria-pressed="false"><span aria-hidden="true" id="tour-icon">▶</span><small data-t="tour"></small></button>
   <button class="tab" type="button" data-tab="data"><span aria-hidden="true">📊</span><small data-t="data"></small></button>
   <button class="tab" type="button" data-tab="info"><span aria-hidden="true">ℹ️</span><small data-t="info"></small></button>
 </nav>
@@ -60,6 +76,7 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="my-dashboard.js"></script>
+<script src="my-shapes.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

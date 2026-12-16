@@ -1,34 +1,45 @@
 /*
- * Live dashboard template (Sanroo style). Reads window.MY_DASHBOARD (my-dashboard.js),
- * draws the map, status bar, chips, ticker and tabs, and runs the on-page editor.
+ * Live dashboard: one page with the map, the numbers and the project list. Reads
+ * window.MY_DASHBOARD (my-dashboard.js) and window.MY_SHAPES (my-shapes.js: building
+ * outlines, sites and routes), and runs the on-page editor.
  * Browser edits are kept in localStorage until you download a new my-dashboard.js.
- * No build step and no server: MapLibre GL loads from a CDN.
+ * No build step and no server. With a Mapbox token the map is Mapbox GL; without one it is
+ * MapLibre GL with a free background. Both load from a CDN.
  */
 (function () {
   "use strict";
   const KEY = "live-dashboard-template:v1";
   const MAPLIBRE_CDN = "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist";
-  const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_";
-  const BASEMAPS = {
-    dark: { tiles: [`${ESRI}Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`, `${ESRI}Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`], credit: "© Esri, HERE, Garmin, © OpenStreetMap contributors", max: 16 },
-    light: { tiles: [`${ESRI}Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`, `${ESRI}Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`], credit: "© Esri, HERE, Garmin, © OpenStreetMap contributors", max: 16 },
-    streets: { tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], credit: "© OpenStreetMap contributors", max: 19 },
-  };
+  const MAPBOX_CDN = "https://api.mapbox.com/mapbox-gl-js/v3.17.0";
+  // Stages have a colour and a mark, so they can be told apart without colour.
+  const STAGES = { planned: { color: "#a78bfa", mark: "◇" }, construction: { color: "#fb923c", mark: "▲" }, closed: { color: "#f87171", mark: "✕" }, open: { color: "#34d399", mark: "✓" } };
   const LEVELS = ["normal", "watch", "warning", "severe"];
   const LEVEL_RING = { normal: "#ffffff", watch: "#fde68a", warning: "#fb923c", severe: "#ef4444" };
 
   // Words the dashboard itself uses. Add a language by copying "en".
   const WORDS = {
-    en: { help: "Help", news: "News", add: "Add", data: "Data", info: "Info", search: "Search pins", updated: "Updated", hotlines: "Emergency numbers",
+    en: { help: "Help", news: "News", add: "Add", data: "Data", info: "Info", search: "Search projects", updated: "Updated", hotlines: "Useful numbers",
       helpPoints: "Help points near the map", noNews: "No news yet.", noFaq: "Nothing here yet.", links: "Links", allData: "All data", download: "Download",
       pins: (n) => `${n} pins`, source: "Source", open: "Open link", pickHint: "Move the map so the ring is on the spot", pickHere: "Here", cancel: "Cancel",
       levels: { normal: "Normal", watch: "Watch", warning: "Warning", severe: "Severe" }, noLoc: "Couldn't find your location.", fromSheet: "live sheet",
-      call: "Call", close: "Close", go: "Show", nothing: "No matches" },
-    th: { help: "ช่วยเหลือ", news: "ข่าว", add: "เพิ่ม", data: "ข้อมูล", info: "ข้อมูลแอป", search: "ค้นหาหมุด", updated: "อัปเดต", hotlines: "เบอร์ฉุกเฉิน",
+      call: "Call", close: "Close", go: "Show", nothing: "Nothing matches. Clear the search or turn a layer back on.",
+      tour: "Tour", pause: "Pause", playYears: "Play the years", progress: "Progress", reported: "reported", stageFilter: "Show one stage only",
+      stages: { planned: "Planned", construction: "Being built", closed: "Closed for works", open: "Open" },
+      openOrDue: "Open or due", dueOpen: (y) => `Due by ${y}`, noFigure: "No progress figure published", approx: "height approximate",
+      openOf: (n, y) => (y ? `of ${n} projects and plans due by ${y}` : `of ${n} projects and plans open now`), railNow: "of new rail being built", railOpen: (n, y) => `of ${n} km new rail due open by ${y}`,
+      valueOf: (n) => `published value of ${n} projects`, days: (n) => (n === 1 ? "day" : "days"),
+      slide: "Slide ahead to see what is due to open, by published targets.", dueThisYear: "Due this year:", nothingDue: "No new openings published for this year." },
+    th: { help: "ช่วยเหลือ", news: "ข่าว", add: "เพิ่ม", data: "ข้อมูล", info: "ข้อมูลแอป", search: "ค้นหาโครงการ", updated: "อัปเดต", hotlines: "เบอร์โทรที่ควรรู้",
       helpPoints: "จุดช่วยเหลือบนแผนที่", noNews: "ยังไม่มีข่าว", noFaq: "ยังไม่มีข้อมูล", links: "ลิงก์", allData: "ข้อมูลทั้งหมด", download: "ดาวน์โหลด",
       pins: (n) => `${n} หมุด`, source: "แหล่งที่มา", open: "เปิดลิงก์", pickHint: "เลื่อนแผนที่ให้วงกลมอยู่ตรงจุด", pickHere: "ตรงนี้", cancel: "ยกเลิก",
       levels: { normal: "ปกติ", watch: "เฝ้าระวัง", warning: "เตือนภัย", severe: "อันตราย" }, noLoc: "หาตำแหน่งไม่ได้", fromSheet: "ชีตสด",
-      call: "โทร", close: "ปิด", go: "ดู", nothing: "ไม่พบ" },
+      call: "โทร", close: "ปิด", go: "ดู", nothing: "ไม่พบ ลองล้างคำค้นหาหรือเปิดชั้นข้อมูล",
+      tour: "นำชม", pause: "หยุด", playYears: "เล่นตามปี", progress: "ความคืบหน้า", reported: "รายงานเมื่อ", stageFilter: "แสดงเฉพาะสถานะ",
+      stages: { planned: "วางแผน", construction: "กำลังก่อสร้าง", closed: "ปิดเพื่อก่อสร้าง", open: "เปิดแล้ว" },
+      openOrDue: "เปิดแล้วหรือตามกำหนด", dueOpen: (y) => `คาดว่าเปิดภายใน ${y}`, noFigure: "ไม่มีตัวเลขความคืบหน้าที่เผยแพร่", approx: "ความสูงโดยประมาณ",
+      openOf: (n, y) => (y ? `จาก ${n} โครงการ คาดว่าเปิดภายใน ${y}` : `จาก ${n} โครงการ เปิดแล้ว`), railNow: "รถไฟฟ้าสายใหม่ที่กำลังสร้าง", railOpen: (n, y) => `จาก ${n} กม. คาดว่าเปิดภายใน ${y}`,
+      valueOf: (n) => `มูลค่าที่เผยแพร่ของ ${n} โครงการ`, days: () => "วัน",
+      slide: "เลื่อนเพื่อดูว่าอะไรจะเปิดตามเป้าหมายที่เผยแพร่", dueThisYear: "คาดว่าเปิดปีนี้:", nothingDue: "ไม่มีกำหนดเปิดใหม่ในปีนี้" },
   };
 
   const $ = (s, r = document) => r.querySelector(s);
@@ -52,9 +63,10 @@
     c.languages = Array.isArray(c.languages) && c.languages.length ? c.languages : ["en"];
     c.colors = Object.assign({ background: "#06140d", panel: "#0a2217", accent: "#34d399", action: "#15803d" }, c.colors);
     c.status = Object.assign({ level: "normal", message: "" }, c.status);
-    for (const k of ["layers", "items", "hotlines", "news", "faq", "links"]) if (!Array.isArray(c[k])) c[k] = [];
+    for (const k of ["layers", "items", "dates", "hotlines", "news", "faq", "links"]) if (!Array.isArray(c[k])) c[k] = [];
     c.center = Array.isArray(c.center) ? c.center : [13.7563, 100.5018];
     c.zoom = Number(c.zoom) || 11;
+    c.pitch = Number(c.pitch) || 0; c.bearing = Number(c.bearing) || 0;
     for (const it of c.items) if (!it.id) it.id = uid();
   }
   const W = () => ({ ...WORDS.en, ...(WORDS[lang] || {}) });
@@ -66,7 +78,10 @@
   }
   const layerOf = (id) => cfg.layers.find((l) => l.id === id);
   const allItems = () => [...cfg.items, ...sheetItems];
-  const fmtTime = (t) => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? String(t) : d.toLocaleString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+  /** A time of exactly 00:00 means "date only": show the date and year, no hour. */
+  const fmtTime = (t) => { if (!t) return ""; const d = new Date(t); if (isNaN(d)) return String(t);
+    if (/T00:00$/.test(t)) return d.toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
+    return d.toLocaleString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
 
   // ---- look and the fixed parts of the page
   function applyLook() {
@@ -100,26 +115,26 @@
     const s = cfg.status;
     $("#sitbar").dataset.level = LEVELS.includes(s.level) ? s.level : "normal";
     $("#sit-main").textContent = tx(s.message) || W().levels[s.level] || "";
-    const n = allItems().filter((i) => !hidden.has(i.layer)).length;
     requestAnimationFrame(placeChips);
-    $("#status-text").textContent = `${W().levels[s.level] || ""} · ${W().pins(n)}${sheetItems.length ? ` · ${W().fromSheet}` : ""}`;
+    $("#status-text").textContent = `${W().levels[s.level] || ""} · ${W().pins(visibleItems().length)}${sheetItems.length ? ` · ${W().fromSheet}` : ""}`;
   }
-  // The chips sit just under the status bar, however many lines its message takes.
-  function placeChips() { document.documentElement.style.setProperty("--chip-top", `${Math.round($("#sitbar").getBoundingClientRect().bottom + 8)}px`); }
-  addEventListener("resize", placeChips);
+  // The chips (phones) and the panel (wide screens) sit just under the status bar, however tall it is.
+  function placeChips() { document.documentElement.style.setProperty("--under-sit", `${Math.round($("#sitbar").getBoundingClientRect().bottom + 8)}px`); }
+  addEventListener("resize", () => { placeChips(); });
   function renderTicker() {
     const items = cfg.news.filter((n) => tx(n.title));
     document.body.classList.toggle("has-ticker", items.length > 0);
     $("#ticker").hidden = !items.length;
     $("#tk-track").innerHTML = items.map((n) => `<span>${n.time ? `<b>${esc(fmtTime(n.time))}</b> · ` : ""}${esc(tx(n.title))}</span>`).join("");
+    // Keep a steady reading speed however much news there is (about 70 pixels a second).
+    $("#tk-track").style.animationDuration = `${Math.max(40, Math.round($("#tk-track").offsetWidth / 70))}s`;
   }
+  $("#ticker").addEventListener("click", () => { const b = $("#ticker"); b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); });
   function renderChips() {
     $("#chipbar").innerHTML = cfg.layers.map((l) => {
       const n = allItems().filter((i) => i.layer === l.id).length;
-      const on = !hidden.has(l.id);
-      return `<button type="button" class="chip" data-layer="${esc(l.id)}" aria-pressed="${on}"><i style="background:${esc(l.color || "#34d399")}"></i>${esc(l.icon || "")} ${esc(tx(l.name) || l.id)} <b>${n}</b></button>`;
+      return `<button type="button" class="chip" data-layer="${esc(l.id)}" aria-pressed="${!hidden.has(l.id)}"><i style="background:${esc(l.color || "#34d399")}"></i>${esc(l.icon || "")} ${esc(tx(l.name) || l.id)} <b>${n}</b></button>`;
     }).join("");
-    $("#keystrip").innerHTML = LEVELS.slice(1).map((lv) => `<span><i style="background:${LEVEL_RING[lv]}"></i>${esc(W().levels[lv])}</span>`).join("");
   }
   function clockTick() {
     const d = new Date();
@@ -127,47 +142,364 @@
     $("#clock-date").textContent = d.toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short" });
   }
 
+  // ---- stages, progress and the year slider
+  const THIS_YEAR = new Date().getFullYear();
+  let year = THIS_YEAR;
+  let query = "";
+  let stageOff = new Set();
+  let selected = null;
+  /** The stage of an item in the year shown: from its target year on, it counts as open. */
+  const stageOf = (it) => (!STAGES[it.stage] ? "" : year > THIS_YEAR && +it.year && year >= +it.year ? "open" : it.stage);
+  const colorOf = (it) => STAGES[stageOf(it)]?.color || layerOf(it.layer)?.color || cfg.colors.accent;
+  /** "Civil works 40.66%, Train systems 7.89%" → [{ label, pct }] */
+  const progressOf = (it) => String(tx(it.progress)).split(/[,;]/).map((s) => s.match(/^\s*(.*?)[\s:]*([\d.]+)\s*%/)).filter(Boolean).map((m) => ({ label: m[1] || W().progress, pct: Math.min(100, +m[2]) }));
+  /** "THB 120bn" → 120 (the first number, in billions). */
+  const billions = (it) => { const m = String(tx(it.value)).match(/([\d.]+)\s*(?:[–-]\s*[\d.]+\s*)?bn/i); return m ? +m[1] : 0; };
+  const inSearch = (it) => !query || [tx(it.title), tx(it.note), tx(it.source), tx(it.opens), tx(layerOf(it.layer)?.name)].join(" ").toLowerCase().includes(query);
+  const visibleItems = () => allItems().filter((i) => !hidden.has(i.layer) && !stageOff.has(i.stage || "") && inSearch(i));
+  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wide = () => innerWidth >= 900;
+
+  const num = (n) => (Math.round(n * 10) / 10).toLocaleString("en-GB");
+  /** Count a number up or down to its new value. */
+  function countTo(el, to) {
+    const from = +el.dataset.n || 0;
+    el.dataset.n = to;
+    if (calm() || from === to) { el.textContent = num(to); return; }
+    const t0 = performance.now();
+    (function step(t) {
+      const k = Math.min(1, Math.max(0, (t - t0) / 700));
+      if (+el.dataset.n !== to) return;
+      el.textContent = k < 1 ? num(Math.round(from + (to - from) * (1 - (1 - k) ** 3))) : num(to);
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+
+  function renderMetrics() {
+    const w = W(), all = allItems().filter((i) => STAGES[i.stage]);
+    const box = $("#metrics");
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const next = cfg.dates.map((d) => ({ ...d, days: Math.round((new Date(d.date + "T00:00") - today) / 864e5) })).filter((d) => d.days >= 0).sort((a, b) => a.days - b.days)[0];
+    const rail = all.filter((i) => +i.km && i.stage === "construction");
+    const railDone = rail.filter((i) => stageOf(i) === "open").reduce((n, i) => n + +i.km, 0);
+    const railAll = rail.reduce((n, i) => n + +i.km, 0);
+    const priced = all.filter(billions);
+    const by = Object.keys(STAGES).map((k) => [k, all.filter((i) => stageOf(i) === k).length]);
+    if (!all.length) { box.hidden = true; return; }
+    box.hidden = false;
+    if (box.dataset.lang !== lang || !box.firstChild) {
+      box.dataset.lang = lang;
+      box.innerHTML = `<div class="tiles">
+          <div class="tile"><b data-m="open">0</b><small></small></div>
+          <div class="tile" data-tile="rail"><b><span data-m="rail">0</span> km</b><small></small><span class="mini"><i></i></span></div>
+          <div class="tile" data-tile="value"><b>฿<span data-m="value">0</span>bn</b><small></small></div>
+          <button type="button" class="tile next" data-tile="next"><b><span data-m="next">0</span> <em></em></b><small></small></button>
+        </div>
+        <div class="stagebar" role="group" aria-label="${esc(w.stageFilter)}"></div>`;
+    }
+    const nOpen = by.find(([k]) => k === "open")[1];
+    countTo($('[data-m="open"]', box), nOpen);
+    $(".tile small", box).textContent = w.openOf(all.length, year > THIS_YEAR ? year : 0);
+    $('[data-tile="rail"]', box).hidden = !railAll;
+    countTo($('[data-m="rail"]', box), year > THIS_YEAR ? railDone : railAll);
+    $('[data-tile="rail"] small', box).textContent = year > THIS_YEAR ? w.railOpen(num(railAll), year) : w.railNow;
+    $('[data-tile="rail"] .mini i', box).style.width = `${railAll ? (railDone / railAll) * 100 : 0}%`;
+    $('[data-tile="value"]', box).hidden = !priced.length;
+    countTo($('[data-m="value"]', box), priced.reduce((n, i) => n + billions(i), 0));
+    $('[data-tile="value"] small', box).textContent = w.valueOf(priced.length);
+    const nx = $('[data-tile="next"]', box);
+    nx.hidden = !next;
+    if (next) { countTo($('[data-m="next"]', box), next.days); $("em", nx).textContent = w.days(next.days); $("small", nx).textContent = tx(next.title); nx.dataset.id = next.item || ""; }
+    $(".stagebar", box).innerHTML = by.filter(([k, n]) => n || all.some((i) => i.stage === k)).map(([k, n]) => `<button type="button" data-stage="${k}" aria-pressed="${!stageOff.has(k)}" style="--s:${STAGES[k].color};flex-grow:${Math.max(n, 0.6)}"><i aria-hidden="true">${STAGES[k].mark}</i><span><b>${n}</b> ${esc(k === "open" && year > THIS_YEAR ? w.openOrDue : w.stages[k])}</span></button>`).join("");
+  }
+
+  const stageBadge = (it) => { const k = stageOf(it); return k ? `<span class="stage" style="--s:${STAGES[k].color}"><i aria-hidden="true">${STAGES[k].mark}</i>${esc(k === "open" && it.stage !== "open" ? W().dueOpen(it.year) : W().stages[k])}</span>` : ""; };
+  function cardHtml(it) {
+    const l = layerOf(it.layer), w = W(), pr = progressOf(it), on = selected === it.id;
+    const bars = pr.map((p) => `<div class="bar" role="img" aria-label="${esc(p.label)}: ${p.pct}%"><span>${esc(p.label)}</span><b>${p.pct}%</b><i><u style="width:${p.pct}%"></u></i></div>`).join("");
+    return `<article class="card${on ? " on" : ""}" data-id="${esc(it.id)}" style="--s:${colorOf(it)}">
+      <button type="button" class="card-h" aria-expanded="${on}"><span class="card-i" aria-hidden="true">${esc(it.icon || l?.icon || "📍")}</span>
+        <span class="card-t"><b>${esc(tx(it.title))}</b>${tx(it.opens) ? `<small>${esc(tx(it.opens))}</small>` : ""}</span>${tx(it.value) ? `<span class="val">${esc(tx(it.value))}</span>` : ""}</button>
+      ${stageBadge(it)}${it.level && it.level !== "normal" && !it.stage ? `<span class="lvl ${esc(it.level)}">${esc(w.levels[it.level] || it.level)}</span>` : ""}
+      ${bars || (it.stage === "construction" ? `<p class="nofig">${esc(w.noFigure)}</p>` : "")}
+      <div class="more">${tx(it.note) ? `<p>${esc(tx(it.note))}</p>` : ""}
+        <p class="src">${it.source ? `${esc(w.source)}: ${it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(tx(it.source))} ↗</a>` : esc(tx(it.source))}` : it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(w.open)} ↗</a>` : ""}${it.time ? ` · ${esc(w.reported)} ${esc(fmtTime(it.time))}` : ""}</p></div>
+    </article>`;
+  }
+  function renderCards() {
+    const list = visibleItems(), box = $("#cards");
+    const panel = $("#panel"), x = panel.scrollLeft, y = box.scrollTop;
+    box.innerHTML = list.map(cardHtml).join("");
+    panel.scrollLeft = x; box.scrollTop = y;
+    setTimeout(() => box.classList.add("drawn"), 1000);   // the bars fill once, not on every redraw
+    $("#none").hidden = !!list.length; $("#none").textContent = W().nothing;
+  }
+  $("#cards").addEventListener("click", (e) => {
+    const h = e.target.closest(".card-h"); if (!h) return;
+    const id = h.closest(".card").dataset.id;
+    stopTour();
+    if (selected === id) return select(null);
+    select(id);
+  });
+  $("#cards").addEventListener("pointerover", (e) => hover(e.target.closest(".card")?.dataset.id || null));
+  $("#cards").addEventListener("pointerleave", () => hover(null));
+  $("#cards").addEventListener("focusin", (e) => hover(e.target.closest(".card")?.dataset.id || null));
+  $("#metrics").addEventListener("click", (e) => {
+    const s = e.target.closest("[data-stage]");
+    if (s) {
+      stopTour();
+      const k = s.dataset.stage, others = Object.keys(STAGES).filter((x) => x !== k);
+      // First press shows only this stage; pressing it again shows everything.
+      const alone = !stageOff.has(k) && others.every((x) => stageOff.has(x));
+      stageOff = alone ? new Set() : new Set([...others, ""]);
+      drawPins(); $(`[data-stage="${k}"]`)?.focus();
+      return;
+    }
+    const n = e.target.closest(".next"); if (n?.dataset.id) { stopTour(); select(n.dataset.id); }
+  });
+  // On phones the cards are a strip: swipe to one and the map goes there.
+  let swipeT = 0, scrolling = 0;
+  $("#panel").addEventListener("scroll", () => {
+    if (wide() || Date.now() < scrolling) return;
+    clearTimeout(swipeT);
+    swipeT = setTimeout(() => {
+      const mid = innerWidth / 2;
+      const c = $$(".card").find((x) => { const r = x.getBoundingClientRect(); return r.left <= mid && r.right >= mid; });
+      if (c && c.dataset.id !== selected) { stopTour(); select(c.dataset.id, { scroll: false }); }
+    }, 160);
+  }, { passive: true });
+
+  /** Make one project the focus: its card opens, its shape lights up and the map flies there. */
+  function select(id, { scroll = true, fly = true } = {}) {
+    const it = id ? allItems().find((x) => x.id === id) : null;
+    selected = it ? it.id : null;
+    $$(".card").forEach((c) => { const on = c.dataset.id === selected; c.classList.toggle("on", on); $(".card-h", c).setAttribute("aria-expanded", String(on)); });
+    markPins(); paintShapes();
+    if (!it) return;
+    const card = $$(".card").find((c) => c.dataset.id === it.id);
+    if (card && scroll) { scrolling = Date.now() + 900; card.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "nearest", inline: "center" }); }
+    if (fly) flyTo(it);
+  }
+
   // ---- the map
-  let ml = null, map = null, markers = [], meMarker = null;
+  const SHAPES = window.MY_SHAPES || {};
+  const fc = (x) => ({ type: "FeatureCollection", features: x?.features || [] });
+  let ml = null, map = null, markers = [], meMarker = null, satellite = false, isMapbox = false, ready = false, hovered = null, rise = calm() ? 1 : 0;
+  const addScript = (src) => new Promise((ok, fail) => { const t = document.createElement("script"); t.src = src; t.onload = ok; t.onerror = fail; document.head.appendChild(t); });
+  const addCss = (href) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = href; document.head.prepend(l); };
+  const tokenOk = () => /^pk\./.test((cfg.mapboxToken || "").trim());
+  function styleNow() {
+    const b = ["dark", "light", "streets"].includes(cfg.basemap) ? cfg.basemap : "dark";
+    if (isMapbox) return `mapbox://styles/mapbox/${satellite ? "satellite-streets-v12" : { dark: "dark-v11", light: "light-v11", streets: "streets-v12" }[b]}`;
+    if (satellite) return { version: 8, sources: { sat: { type: "raster", tileSize: 256, maxzoom: 18, tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], attribution: "© Esri, Maxar, Earthstar Geographics" } }, layers: [{ id: "sat", type: "raster", source: "sat" }] };
+    return `https://tiles.openfreemap.org/styles/${{ dark: "dark", light: "positron", streets: "liberty" }[b]}`;
+  }
   async function startMap() {
+    isMapbox = tokenOk();
     try {
-      ml = window.maplibregl || (await new Promise((ok, fail) => { const t = document.createElement("script"); t.src = `${MAPLIBRE_CDN}/maplibre-gl.js`; t.onload = () => ok(window.maplibregl); t.onerror = fail; document.head.appendChild(t); }));
+      if (isMapbox) { addCss(`${MAPBOX_CDN}/mapbox-gl.css`); await addScript(`${MAPBOX_CDN}/mapbox-gl.js`); ml = window.mapboxgl; ml.accessToken = cfg.mapboxToken.trim(); }
+      else { addCss(`${MAPLIBRE_CDN}/maplibre-gl.css`); await addScript(`${MAPLIBRE_CDN}/maplibre-gl.js`); ml = window.maplibregl; }
+      map = new ml.Map({ container: "map", style: styleNow(), center: [cfg.center[1], cfg.center[0]], zoom: cfg.zoom - (wide() ? 0 : 0.6), pitch: cfg.pitch, bearing: cfg.bearing, maxZoom: 18, maxPitch: 75, attributionControl: false, ...(isMapbox ? { projection: "mercator" } : {}) });
     } catch { toast("The map couldn't load. Check the internet connection."); return; }
-    const b = BASEMAPS[cfg.basemap] || BASEMAPS.dark;
-    map = new ml.Map({
-      container: "map", center: [cfg.center[1], cfg.center[0]], zoom: cfg.zoom, maxZoom: 18, attributionControl: { compact: true },
-      style: { version: 8, sources: Object.fromEntries(b.tiles.map((t, i) => [`b${i}`, { type: "raster", tiles: [t], tileSize: 256, maxzoom: b.max, ...(i ? {} : { attribution: b.credit }) }])),
-        layers: b.tiles.map((_, i) => ({ id: `b${i}`, type: "raster", source: `b${i}` })) },
+    map.panBy(offset().map((n) => -n), { duration: 0 });   // the start point goes in the open part of the map
+    map.addControl(new ml.AttributionControl({ compact: true, customAttribution: "Outlines © OpenStreetMap contributors" }), "bottom-right");
+    // On phones the map credits start folded behind their ⓘ button.
+    if (!wide()) map.once("load", () => $(".maplibregl-ctrl-attrib, .mapboxgl-ctrl-attrib")?.classList.remove("maplibregl-compact-show", "mapboxgl-compact-show"));
+    let told = false;
+    map.on("error", (e) => { if (isMapbox && !told && /401|403|token|unauthor/i.test(`${e.error?.status} ${e.error?.message}`)) { told = true; toast("Mapbox didn't accept the token. Check mapboxToken in my-dashboard.js."); } });
+    map.on("style.load", setupLayers);
+    map.on("zoom", zoomClass); zoomClass();
+    for (const ev of ["mousedown", "touchstart", "wheel"]) map.getCanvasContainer().addEventListener(ev, () => stopTour(), { passive: true });
+    map.on("mousemove", (e) => {
+      const f = shapeAt(e.point), p = f?.properties;
+      map.getCanvas().style.cursor = p ? "pointer" : "";
+      hover(p?.id || null);
+      if (!p) return tip(null);
+      const it = allItems().find((i) => i.id === p.id);
+      if (it) tip(it, e.originalEvent.clientX, e.originalEvent.clientY, p);
     });
+    map.on("mouseout", () => { tip(null); hover(null); });
+    map.on("click", (e) => { const id = shapeAt(e.point)?.properties.id; stopTour(); select(id || null); });
     drawPins();
   }
-  function setBasemap() {
-    if (!map) return;
-    const b = BASEMAPS[cfg.basemap] || BASEMAPS.dark;
-    b.tiles.forEach((t, i) => { const src = map.getSource(`b${i}`); if (src) src.setTiles([t]); });
+  const shapeAt = (pt) => {
+    const ls = ["p-buildings", "p-areas", "p-lines-hit"].filter((l) => map.getLayer(l));
+    const shown = new Set(visibleItems().map((i) => i.id));
+    return ls.length ? map.queryRenderedFeatures(pt, { layers: ls }).find((f) => shown.has(f.properties.id)) : null;
+  };
+  function zoomClass() { const z = map.getZoom(); document.body.classList.toggle("z-far", z < 12.8); document.body.classList.toggle("z-near", z >= 13.8); }
+  function setBasemap() { if (map) { ready = false; map.setStyle(styleNow()); } }
+
+  /** Adds the city's grey buildings and our own shapes. Runs each time a background style loads. */
+  function setupLayers() {
+    const layers = map.getStyle().layers;
+    // Our shapes go above every ground layer (roads come after some labels in some styles) and below the place names.
+    const lastGround = layers.reduce((n, l, i) => (l.type === "symbol" ? n : i), -1);
+    const firstLabel = layers[lastGround + 1]?.id;
+    const set = (id, prop, v) => { try { if (map.getLayer(id)) map.setPaintProperty(id, prop, v); } catch {} };
+    if (!satellite && cfg.basemap === "dark") {   // tint the dark map to match the page's green
+      for (const l of layers) { if (l.type === "background") set(l.id, "background-color", "#12241c"); if (l.id === "water" && l.type === "fill") set(l.id, "fill-color", "#0e4a5c"); }
+      for (const id of ["land", "landcover", "landuse"]) set(id, id === "land" ? "background-color" : "fill-opacity", id === "land" ? "#12241c" : 0.3);
+    }
+    const city = isMapbox ? (map.getSource("composite") ? { source: "composite", "source-layer": "building", h: "height", b: "min_height", filter: ["==", ["get", "extrude"], "true"] } : null)
+      : map.getSource("openmaptiles") ? { source: "openmaptiles", "source-layer": "building", h: "render_height", b: "render_min_height" } : null;
+    const dark = satellite || cfg.basemap === "dark";
+    if (city) map.addLayer({ id: "city-3d", type: "fill-extrusion", source: city.source, "source-layer": city["source-layer"], minzoom: 13, ...(city.filter ? { filter: city.filter } : {}),
+      paint: { "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", city.h], 5], 0, dark ? "#4d6158" : "#dfe5e1", 60, dark ? "#6f877c" : "#cdd6d1", 250, dark ? "#a3b8ae" : "#b4c0ba"],
+        "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 13.8, ["coalesce", ["get", city.h], 5]], "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 13, 0, 13.8, ["coalesce", ["get", city.b], 0]], "fill-extrusion-opacity": satellite ? 0.55 : 0.85 } }, firstLabel);
+    for (const k of ["buildings", "areas", "lines"]) map.addSource(`p-${k}`, { type: "geojson", data: fc(null) });
+    const C = ["get", "color"], O = ["get", "o"];
+    map.addLayer({ id: "p-areas", type: "fill", source: "p-areas", paint: { "fill-color": C, "fill-opacity": ["*", 0.28, O] } }, map.getLayer("city-3d") ? "city-3d" : firstLabel);
+    map.addLayer({ id: "p-areas-line", type: "line", source: "p-areas", paint: { "line-color": C, "line-width": ["case", ["get", "on"], 3.5, 2], "line-dasharray": [2, 1.5], "line-opacity": O } }, firstLabel);
+    map.addLayer({ id: "p-lines-glow", type: "line", source: "p-lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": C, "line-width": ["case", ["get", "on"], 16, 9], "line-blur": 8, "line-opacity": ["*", 0.45, O] } }, firstLabel);
+    map.addLayer({ id: "p-lines", type: "line", source: "p-lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": C, "line-width": ["case", ["get", "on"], 5, 3], "line-opacity": O } }, firstLabel);
+    map.addLayer({ id: "p-lines-hit", type: "line", source: "p-lines", paint: { "line-color": "#000", "line-width": 18, "line-opacity": 0.01 } }, firstLabel);
+    map.addLayer({ id: "p-buildings", type: "fill-extrusion", source: "p-buildings", paint: { "fill-extrusion-color": C, "fill-extrusion-height": height(rise), "fill-extrusion-opacity": 0.94 } }, firstLabel);
+    ready = true;
+    paintShapes();
+    if (rise < 1) setTimeout(growBuildings, 500);
+  }
+  const height = (k) => ["*", ["get", "h"], k];
+  /** The project towers rise from the ground. */
+  function growBuildings() {
+    const t0 = performance.now();
+    (function step(t) {
+      rise = Math.min(1, Math.max(0.01, (t - t0) / 1600)); const k = 1 - (1 - rise) ** 3;
+      if (ready && map.getLayer("p-buildings")) map.setPaintProperty("p-buildings", "fill-extrusion-height", height(k));
+      if (rise < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+  const lighter = (hex) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.55 + 255 * 0.45).toString(16).padStart(2, "0")).join("");
+  /** Colours every shape by its project's stage, and lights up the one in focus. */
+  function paintShapes() {
+    if (!map || !ready) return;
+    const shown = new Map(visibleItems().map((i) => [i.id, i]));
+    const focus = selected || hovered;
+    for (const k of ["buildings", "areas", "lines"]) {
+      const features = fc(SHAPES[k]).features.filter((f) => shown.has(f.properties.id)).map((f) => {
+        const it = shown.get(f.properties.id), on = it.id === selected || it.id === hovered, c = colorOf(it);
+        return { ...f, properties: { ...f.properties, on, color: on && k === "buildings" ? lighter(c) : c, o: !focus || on || k !== "lines" ? 1 : 0.35 } };
+      });
+      map.getSource(`p-${k}`)?.setData({ type: "FeatureCollection", features });
+    }
+  }
+  function hover(id) {
+    if (id === hovered) return;
+    hovered = id;
+    $$(".card").forEach((c) => c.classList.toggle("hov", c.dataset.id === id));
+    markPins(); paintShapes();
+  }
+  function tip(it, x, y, p) {
+    const t = $("#tip");
+    if (!it) { t.hidden = true; return; }
+    const named = p?.name && p.name !== tx(it.title), pr = progressOf(it)[0];
+    t.innerHTML = `<b>${esc(named ? p.name : tx(it.title))}</b>${p?.h ? `<span>${esc(p.approx ? W().approx : `${p.h} m`)}</span>` : ""}${stageBadge(it)}${pr ? `<span>${esc(pr.label)} ${pr.pct}%</span>` : ""}`;
+    t.hidden = false;
+    t.style.left = `${Math.min(innerWidth - t.offsetWidth - 8, x + 14)}px`; t.style.top = `${Math.max(8, y - t.offsetHeight - 12)}px`;
+  }
+  function markPins() {
+    for (const { el, id } of markers) { el.classList.toggle("on", id === selected || id === hovered); el.style.zIndex = id === selected || id === hovered ? 3 : ""; }
   }
   function drawPins() {
-    renderChips(); renderStatus();
+    renderChips(); renderStatus(); renderMetrics(); renderCards(); paintShapes();
     if (!map) return;
-    for (const m of markers) m.remove();
-    markers = allItems().filter((i) => !hidden.has(i.layer) && Number.isFinite(+i.lat) && Number.isFinite(+i.lng)).map((it) => {
-      const l = layerOf(it.layer);
+    for (const m of markers) m.marker.remove();
+    markers = visibleItems().filter((i) => Number.isFinite(+i.lat) && Number.isFinite(+i.lng)).map((it) => {
+      const l = layerOf(it.layer), k = stageOf(it);
       const b = document.createElement("button");
-      b.type = "button"; b.className = "pin"; b.dataset.level = it.level || "normal";
+      b.type = "button"; b.className = "pin";
       b.style.setProperty("--c", l?.color || cfg.colors.accent);
-      b.style.setProperty("--ring", LEVEL_RING[it.level] || "#fff");
-      b.innerHTML = `<span aria-hidden="true">${esc(it.icon || l?.icon || "📍")}</span>`;
-      b.setAttribute("aria-label", `${tx(it.title)}${it.level && it.level !== "normal" ? `, ${W().levels[it.level]}` : ""}`);
-      b.addEventListener("click", (e) => { e.stopPropagation(); showItem(it); });
-      return new ml.Marker({ element: b }).setLngLat([+it.lng, +it.lat]).addTo(map);
+      b.style.setProperty("--ring", STAGES[k]?.color || LEVEL_RING[it.level] || "#fff");
+      b.innerHTML = `<span class="pin-i" aria-hidden="true">${esc(it.icon || l?.icon || "📍")}</span>${k ? `<i aria-hidden="true">${STAGES[k].mark}</i>` : ""}<span class="pin-l" aria-hidden="true">${esc(tx(it.title).split(":")[0])}</span>`;
+      b.setAttribute("aria-label", `${tx(it.title)}${k ? `, ${W().stages[k]}` : ""}`);
+      b.addEventListener("click", (e) => { e.stopPropagation(); stopTour(); select(it.id); });
+      b.addEventListener("pointerenter", () => hover(it.id)); b.addEventListener("pointerleave", () => hover(null));
+      return { id: it.id, el: b, marker: new ml.Marker({ element: b }).setLngLat([+it.lng, +it.lat]).addTo(map) };
     });
+    markPins();
   }
-  function flyTo(it) { map?.flyTo({ center: [+it.lng, +it.lat], zoom: Math.max(map.getZoom(), 14), duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 800 }); }
+  /** Space taken by the panel and bars, so things land in the part of the map you can see. */
+  const room = () => (wide() ? { left: 400, right: 80, top: 130, bottom: 150 } : { left: 24, right: 64, top: Math.round($("#years").getBoundingClientRect().bottom) + 12, bottom: 300 });
+  const offset = () => { const r = room(); return [(r.left - r.right) / 2, (r.top - r.bottom) / 2]; };
+  const tilt = () => $("#btn-3d").getAttribute("aria-pressed") === "true";
+  function flyTo(it, slow) {
+    if (!map) return;
+    const line = fc(SHAPES.lines).features.find((f) => f.properties.id === it.id);
+    const duration = calm() ? 0 : slow ? 3200 : 1600;
+    if (line) {
+      const b = new ml.LngLatBounds(); for (const s of line.geometry.coordinates) for (const p of s) b.extend(p);
+      return map.fitBounds(b, { padding: room(), pitch: tilt() ? 25 : 0, bearing: 0, maxZoom: 13, duration });
+    }
+    const built = fc(SHAPES.buildings).features.some((f) => f.properties.id === it.id), site = fc(SHAPES.areas).features.some((f) => f.properties.id === it.id);
+    map.flyTo({ center: [+it.lng, +it.lat], zoom: it.id === "bangkok-port" ? 13.9 : built || site ? 15.4 : 14, pitch: tilt() ? (built || site ? 62 : 45) : 0, bearing: tilt() ? cfg.bearing : 0, offset: offset(), duration });
+  }
+  function wholeCity() {
+    if (!map) return;
+    const b = new ml.LngLatBounds(); for (const i of visibleItems()) b.extend([+i.lng, +i.lat]);
+    for (const f of fc(SHAPES.lines).features) for (const s of f.geometry.coordinates) for (const p of s) b.extend(p);
+    if (!b.isEmpty()) map.fitBounds(b, { padding: room(), pitch: 0, bearing: 0, duration: calm() ? 0 : 1600 });
+  }
+  const showItem = (it) => { closeSheet(); if (!visibleItems().some((x) => x.id === it.id)) { hidden = new Set(); stageOff = new Set(); query = ""; $("#q").value = ""; drawPins(); } select(it.id); };
 
-  // ---- the sheet (pin details, tabs, editor all use it)
+  // ---- the year slider: what should be open by then
+  const lastYear = () => Math.max(THIS_YEAR + 1, ...allItems().map((i) => +i.year || 0));
+  function setYear(y) {
+    year = y;
+    $("#yr").value = y;
+    renderYear();
+    drawPins();
+  }
+  function renderYear() {
+    const w = W(), max = lastYear(), r = $("#yr");
+    r.min = THIS_YEAR; r.max = max; r.value = year;
+    const dated = allItems().filter((i) => STAGES[i.stage] && +i.year);
+    $("#years").hidden = !dated.length;
+    const now = dated.filter((i) => +i.year === year && i.stage !== "open");
+    $("#yr-text").innerHTML = year <= THIS_YEAR ? `<b>${year}</b> ${esc(w.slide)}` : `<b>${year}</b> ${now.length ? `${esc(w.dueThisYear)} ${esc(now.map((i) => tx(i.title)).join(" · "))}` : esc(w.nothingDue)}`;
+    r.setAttribute("aria-valuetext", $("#yr-text").textContent);
+    $("#yr-ticks").innerHTML = Array.from({ length: max - THIS_YEAR + 1 }, (_, i) => THIS_YEAR + i).map((y) => `<span class="${y === year ? "on" : ""}${dated.some((i) => +i.year === y && i.stage !== "open") ? " has" : ""}">${wide() ? y : `’${String(y).slice(2)}`}</span>`).join("");
+    r.style.setProperty("--p", `${((year - THIS_YEAR) / (max - THIS_YEAR)) * 100}%`);
+  }
+  let playT = 0;
+  function stopYears() { clearInterval(playT); playT = 0; $("#yr-play").textContent = "▶"; $("#yr-play").setAttribute("aria-label", W().playYears); }
+  $("#yr").addEventListener("input", (e) => { stopTour(); stopYears(); setYear(+e.target.value); });
+  $("#yr-play").addEventListener("click", () => {
+    if (playT) return stopYears();
+    stopTour(); select(null); wholeCity();
+    setYear(THIS_YEAR);
+    $("#yr-play").textContent = "⏸"; $("#yr-play").setAttribute("aria-label", W().pause);
+    playT = setInterval(() => { if (year >= lastYear()) return stopYears(); setYear(year + 1); }, 1900);
+  });
+
+  // ---- the tour: flies from project to project by itself
+  let tourT = 0, tourI = -1;
+  function stopTour() {
+    if (!tourT) return;
+    clearTimeout(tourT); tourT = 0; map?.stop();
+    $('[data-tab="tour"]').setAttribute("aria-pressed", "false"); $("#tour-icon").textContent = "▶";
+  }
+  function startTour() {
+    const stops = visibleItems().filter((i) => STAGES[i.stage]);
+    if (!map || !stops.length) return;
+    closeSheet(); stopYears(); if (year !== THIS_YEAR) setYear(THIS_YEAR);
+    $('[data-tab="tour"]').setAttribute("aria-pressed", "true"); $("#tour-icon").textContent = "⏸";
+    const go = () => {
+      tourI = (tourI + 1) % stops.length;
+      const it = stops[tourI];
+      select(it.id, { fly: false }); flyTo(it, true);
+      tourT = setTimeout(() => {   // a slow turn around the buildings, then on to the next stop
+        if (!calm() && tilt() && fc(SHAPES.buildings).features.some((f) => f.properties.id === it.id)) map.easeTo({ center: [+it.lng, +it.lat], offset: offset(), bearing: map.getBearing() + 40, duration: 4500, easing: (t) => t });
+        tourT = setTimeout(go, 4600);
+      }, 3300);
+    };
+    go();
+  }
+
+  // ---- the sheet (menu tabs and the editor use it)
   const sheet = $("#sheet");
   let opener = null;
   function openSheet(html, from) {
+    stopTour();
     opener = from || document.activeElement;
     $("#sheet-body").innerHTML = html;
     sheet.hidden = false;
@@ -181,19 +513,6 @@
     if (opener?.isConnected) opener.focus({ preventScroll: true });
   }
   $("#sheet-close").addEventListener("click", closeSheet);
-
-  function showItem(it) {
-    const l = layerOf(it.layer);
-    flyTo(it);
-    openSheet(`<p class="sub">${esc(l?.icon || "")} ${esc(tx(l?.name) || it.layer || "")}</p>
-      <h2 id="sheet-h">${esc(tx(it.title))}</h2>
-      ${it.level ? `<span class="lvl ${esc(it.level)}">${esc(W().levels[it.level] || it.level)}</span>` : ""}
-      ${tx(it.note) ? `<p>${esc(tx(it.note))}</p>` : ""}
-      ${it.time ? `<p class="sub">${esc(W().updated)} ${esc(fmtTime(it.time))}</p>` : ""}
-      ${it.source ? `<p class="sub">${esc(W().source)}: ${esc(tx(it.source))}</p>` : ""}
-      ${it.link ? `<p><a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(W().open)} ↗</a></p>` : ""}
-      ${it.fromSheet ? "" : `<div class="btns"><button type="button" class="btn ghost small" data-act="edit-item" data-id="${esc(it.id)}">✎ Edit</button></div>`}`);
-  }
 
   const TABS = {
     help() {
@@ -211,8 +530,8 @@
       const rows = allItems();
       return `<h2 id="sheet-h">${esc(W().allData)} · ${rows.length}</h2>
         <div class="btns"><button type="button" class="btn ghost small" data-act="dl-csv">⬇ CSV</button><button type="button" class="btn ghost small" data-act="dl-json">⬇ JSON</button></div>
-        <div class="table-wrap"><table><thead><tr><th></th><th>Title</th><th>Level</th><th>Time</th><th>Lat, Lng</th><th>Source</th></tr></thead><tbody>
-        ${rows.map((r) => `<tr><td>${esc(r.icon || layerOf(r.layer)?.icon || "")}</td><td><button type="button" class="go" data-act="show" data-id="${esc(r.id)}">${esc(tx(r.title))}</button></td><td>${esc(W().levels[r.level] || r.level || "")}</td><td>${esc(fmtTime(r.time))}</td><td>${(+r.lat).toFixed(4)}, ${(+r.lng).toFixed(4)}</td><td>${esc(tx(r.source))}</td></tr>`).join("")}
+        <div class="table-wrap"><table><thead><tr><th></th><th>Project</th><th>Stage</th><th>Progress</th><th>Opens</th><th>Value</th><th>Reported</th><th>Lat, Lng</th><th>Source</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr><td>${esc(r.icon || layerOf(r.layer)?.icon || "")}</td><td><button type="button" class="go" data-act="show" data-id="${esc(r.id)}">${esc(tx(r.title))}</button></td><td>${stageBadge(r)}</td><td>${esc(tx(r.progress))}</td><td>${esc(tx(r.opens))}</td><td>${esc(tx(r.value))}</td><td>${esc(fmtTime(r.time))}</td><td>${(+r.lat).toFixed(4)}, ${(+r.lng).toFixed(4)}</td><td>${esc(tx(r.source))}</td></tr>`).join("")}
         </tbody></table></div>`;
     },
     info() {
@@ -224,31 +543,30 @@
   $("#tabbar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-tab]"); if (!b) return;
     const t = b.dataset.tab;
-    if (t === "add") return startPick((ll) => openItemForm(null, ll));
+    if (t === "tour") { if (tourT) stopTour(); else startTour(); return; }
     if (!sheet.hidden && b.classList.contains("on")) return closeSheet();
     $$(".tab").forEach((x) => x.classList.toggle("on", x === b));
     edit = false;
     openSheet(TABS[t](), b);
   });
 
-  // ---- search
-  $("#q").addEventListener("input", (e) => {
-    const q = e.target.value.trim().toLowerCase();
-    const ul = $("#results");
-    if (!q) { ul.hidden = true; return; }
-    const hits = allItems().filter((i) => [tx(i.title), tx(i.note), tx(i.source)].join(" ").toLowerCase().includes(q)).slice(0, 12);
-    ul.innerHTML = hits.map((h) => `<li><button type="button" data-act="show" data-id="${esc(h.id)}">${esc(h.icon || layerOf(h.layer)?.icon || "📍")} ${esc(tx(h.title))}</button></li>`).join("") || `<li><button type="button" disabled>${esc(W().nothing)}</button></li>`;
-    ul.hidden = false;
-  });
-  $("#search").addEventListener("submit", (e) => { e.preventDefault(); $("#results button[data-id]")?.click(); });
+  // ---- search: filters the cards and the map while you type
+  $("#q").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); stopTour(); drawPins(); });
+  $("#search").addEventListener("submit", (e) => { e.preventDefault(); const it = visibleItems()[0]; if (it) select(it.id); });
 
   // ---- chips, language, map buttons
   $("#chipbar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-layer]"); if (!b) return;
     const id = b.dataset.layer;
     hidden.has(id) ? hidden.delete(id) : hidden.add(id);
-    drawPins();
+    stopTour(); drawPins(); $(`[data-layer="${CSS.escape(id)}"]`)?.focus();
   });
+  $("#btn-3d").addEventListener("click", (e) => {
+    const on = !tilt(); e.currentTarget.setAttribute("aria-pressed", String(on)); stopTour();
+    map?.easeTo({ pitch: on ? 60 : 0, bearing: on ? cfg.bearing : 0, duration: calm() ? 0 : 900 });
+  });
+  $("#btn-sat").addEventListener("click", (e) => { satellite = !satellite; e.currentTarget.setAttribute("aria-pressed", String(satellite)); setBasemap(); });
+  $("#btn-city").addEventListener("click", () => { stopTour(); select(null); wholeCity(); });
   $("#lang").addEventListener("click", () => {
     const i = cfg.languages.indexOf(lang);
     lang = cfg.languages[(i + 1) % cfg.languages.length];
@@ -274,6 +592,7 @@
     if (!map) return toast("The map hasn't loaded yet.");
     closeSheet();
     pickDone = done;
+    stopTour(); map.jumpTo({ pitch: 0, bearing: 0 });
     $("#crosshair").hidden = false; $("#picking").hidden = false; $("#pick-ok").focus();
   }
   function endPick(ok) {
@@ -322,7 +641,8 @@
     } else if (edTab === "lists") {
       const list = (key, title, render, blank) => `<h3>${title}</h3>` + cfg[key].map((x, i) => `<div class="grp"><div class="grp-h"><b>#${i + 1}</b><button type="button" class="x" data-act="del" data-list="${key}" data-i="${i}" aria-label="Remove">✕</button></div>${render(x, i)}</div>`).join("") +
         `<div class="btns"><button type="button" class="btn ghost small" data-act="add" data-list="${key}">＋ Add</button></div>`;
-      body = list("hotlines", "Emergency numbers", (h, i) => biField("Name", `hotlines.${i}.name`, h.name) + field("Phone", `hotlines.${i}.phone`, h.phone, "tel")) +
+      body = list("dates", "Dates to count down to", (d, i) => biField("What happens", `dates.${i}.title`, d.title) + `<div class="row2">${field("Date", `dates.${i}.date`, d.date, "date")}<label>Pin <select data-path="dates.${i}.item"><option value="">None</option>${cfg.items.map((it) => `<option value="${esc(it.id)}"${it.id === d.item ? " selected" : ""}>${esc(tx(it.title))}</option>`).join("")}</select></label></div>`) +
+        list("hotlines", "Useful numbers", (h, i) => biField("Name", `hotlines.${i}.name`, h.name) + field("Phone", `hotlines.${i}.phone`, h.phone, "tel")) +
         list("news", "News (also the ticker)", (n, i) => biField("Headline", `news.${i}.title`, n.title) + `<div class="row2">${field("Time", `news.${i}.time`, n.time, "datetime-local")}${field("Link", `news.${i}.link`, n.link, "url")}</div>`) +
         list("faq", "Questions and answers", (f, i) => biField("Question", `faq.${i}.q`, f.q) + biField("Answer", `faq.${i}.a`, f.a, { area: true })) +
         list("links", "Links", (k, i) => biField("Label", `links.${i}.label`, k.label) + field("Address", `links.${i}.url`, k.url, "url"));
@@ -333,9 +653,11 @@
         <div class="row4"><label>Background <input type="color" data-path="colors.background" value="${esc(cfg.colors.background)}"></label><label>Panels <input type="color" data-path="colors.panel" value="${esc(cfg.colors.panel)}"></label><label>Accent <input type="color" data-path="colors.accent" value="${esc(cfg.colors.accent)}"></label><label>Buttons <input type="color" data-path="colors.action" value="${esc(cfg.colors.action)}"></label></div>
         ${field("Font (Google Fonts name)", "font", cfg.font)}
         <label>Map style <select data-path="basemap">${["dark", "light", "streets"].map((b) => `<option${cfg.basemap === b ? " selected" : ""}>${b}</option>`).join("")}</select></label>
+        ${field("Mapbox public token (starts with pk.)", "mapboxToken", cfg.mapboxToken, "text", 'autocomplete="off" spellcheck="false"')}
+        <p class="hint">Use a public token limited to your website's address. Never paste a secret one (sk.). Refresh the page after changing it.</p>
         <button type="button" class="btn ghost" data-act="set-center">📍 Use the current map view as the start view</button>
         <h3>Live data from a Google Sheet (optional)</h3>
-        <p class="hint">In Google Sheets: File → Share → Publish to web → choose CSV → copy the link. Columns: layer, title, lat, lng, level, note, time, source, link.</p>
+        <p class="hint">In Google Sheets: File → Share → Publish to web → choose CSV → copy the link. Columns: layer, title, lat, lng, stage, progress, opens, year, value, km, level, note, time, source, link.</p>
         ${field("Published CSV link", "sheetCsvUrl", cfg.sheetCsvUrl, "url")}${field("Reload every (minutes)", "refreshMinutes", cfg.refreshMinutes, "number", 'min="1"')}
         <button type="button" class="btn ghost" data-act="reload-sheet">↻ Load the sheet now</button></div>`;
     } else if (edTab === "ai") {
@@ -351,7 +673,7 @@
         <div class="btns"><button type="button" class="btn" data-act="dl-js">⬇ Download my-dashboard.js</button>
         <button type="button" class="btn ghost" data-act="dl-cfg">⬇ Everything as JSON</button>
         <label class="btn ghost">⬆ Load JSON or CSV<input type="file" id="up" accept=".json,.csv" hidden></label></div>
-        <p class="hint">A CSV replaces your pins (columns: layer, title, lat, lng, level, note, time, source, link). A JSON from “Everything as JSON” replaces everything.</p>
+        <p class="hint">A CSV replaces your pins (columns: layer, title, lat, lng, stage, progress, opens, year, value, km, level, note, time, source, link). A JSON from “Everything as JSON” replaces everything.</p>
         <div class="btns"><button type="button" class="btn ghost" data-act="blank">Start blank (remove all pins)</button>
         <button type="button" class="btn danger" data-act="reset">Undo all browser edits</button></div>`;
     }
@@ -397,6 +719,7 @@
   });
 
   // ---- one pin
+  const extras = (f) => ({ stage: f.stage.value, progress: f.progress.value.trim(), opens: f.opens.value.trim(), year: parseInt(f.year.value, 10) || "", value: f.value.value.trim(), km: parseFloat(f.km.value) || "" });
   function openItemForm(id, ll, keep) {
     const base = id ? cfg.items.find((x) => x.id === id) : null;
     const it = keep ? { ...keep, lat: ll.lat, lng: ll.lng } : base || { layer: cfg.layers[0]?.id || "", level: "normal", lat: ll?.lat, lng: ll?.lng, time: new Date().toISOString().slice(0, 16) };
@@ -407,6 +730,10 @@
       ${cfg.languages.map((l) => `<label>Title${cfg.languages.length > 1 ? ` (${l.toUpperCase()})` : ""}${l === cfg.languages[0] ? " *" : ""} <input name="title-${l}" value="${esc(typeof draft.title === "object" ? draft.title?.[l] ?? "" : l === cfg.languages[0] ? draft.title ?? "" : "")}"${l === cfg.languages[0] ? " required" : ""}></label>`).join("")}
       <div class="row2"><label>Layer <select name="layer">${cfg.layers.map((l) => `<option value="${esc(l.id)}"${l.id === draft.layer ? " selected" : ""}>${esc(l.icon || "")} ${esc(tx(l.name) || l.id)}</option>`).join("")}</select></label>
       <label>Level <select name="level">${LEVELS.map((l) => `<option value="${l}"${l === (draft.level || "normal") ? " selected" : ""}>${esc(WORDS.en.levels[l])}</option>`).join("")}</select></label></div>
+      <div class="row2"><label>Stage <select name="stage"><option value="">None (not a project)</option>${Object.keys(STAGES).map((k) => `<option value="${k}"${k === draft.stage ? " selected" : ""}>${esc(WORDS.en.stages[k])}</option>`).join("")}</select></label><label>Due open, year <input name="year" inputmode="numeric" value="${esc(draft.year ?? "")}" placeholder="2030"></label></div>
+      <label>Progress (published figures only) <input name="progress" value="${esc(tx(draft.progress))}" placeholder="Civil works 40%, Train systems 8%"></label>
+      <label>Opening date, in words <input name="opens" value="${esc(tx(draft.opens))}" placeholder="Targeted for July 2030"></label>
+      <div class="row2"><label>Value <input name="value" value="${esc(tx(draft.value))}" placeholder="THB 83bn"></label><label>New rail, km <input name="km" inputmode="decimal" value="${esc(draft.km ?? "")}"></label></div>
       <div class="row2"><label>Latitude <input name="lat" inputmode="decimal" value="${esc(draft.lat ?? "")}" required></label><label>Longitude <input name="lng" inputmode="decimal" value="${esc(draft.lng ?? "")}" required></label></div>
       <button type="button" class="btn ghost small" data-act="repick">🎯 Pick on the map</button>
       <div class="row2"><label>Icon (optional) <input name="icon" maxlength="4" value="${esc(draft.icon || "")}" placeholder="${esc(layerOf(draft.layer)?.icon || "📍")}"></label><label>Time <input type="datetime-local" name="time" value="${esc((draft.time || "").slice(0, 16))}"></label></div>
@@ -424,13 +751,13 @@
       const target = id ? cfg.items.find((x) => x.id === id) : { id: uid() };
       const titles = Object.fromEntries(cfg.languages.map((l) => [l, f[`title-${l}`].value.trim()]).filter(([, v]) => v));
       target.title = cfg.languages.length > 1 ? titles : titles[cfg.languages[0]] || "";
-      Object.assign(target, { layer: f.layer.value, level: f.level.value, lat, lng, icon: f.icon.value.trim(), time: f.time.value, note: f.note.value.trim(), source: f.source.value.trim(), link: f.link.value.trim() });
+      Object.assign(target, { layer: f.layer.value, level: f.level.value, lat, lng, icon: f.icon.value.trim(), time: f.time.value, note: f.note.value.trim(), source: f.source.value.trim(), link: f.link.value.trim(), ...extras(f) });
       if (!id) cfg.items.push(target);
       save(); drawPins(); toast("Saved."); showItem(target);
     });
     form.querySelector('[data-act="repick"]').addEventListener("click", () => {
       const f = form.elements;
-      const keep = { ...draft, title: Object.fromEntries(cfg.languages.map((l) => [l, f[`title-${l}`].value])), layer: f.layer.value, level: f.level.value, icon: f.icon.value, time: f.time.value, note: f.note.value, source: f.source.value, link: f.link.value };
+      const keep = { ...draft, title: Object.fromEntries(cfg.languages.map((l) => [l, f[`title-${l}`].value])), layer: f.layer.value, level: f.level.value, icon: f.icon.value, time: f.time.value, note: f.note.value, source: f.source.value, link: f.link.value, ...extras(f) };
       if (cfg.languages.length === 1) keep.title = keep.title[cfg.languages[0]];
       if (Number.isFinite(+f.lat.value) && f.lat.value) map?.jumpTo({ center: [+f.lng.value, +f.lat.value] });
       resumeEditor = () => openItemForm(id, { lat: f.lat.value, lng: f.lng.value }, keep);
@@ -442,17 +769,17 @@
     const b = e.target.closest("[data-act]"); if (!b) return;
     const act = b.dataset.act, id = b.dataset.id;
     const find = (x) => allItems().find((i) => i.id === x);
-    if (act === "show") { $("#results").hidden = true; const it = find(id); if (it) showItem(it); }
+    if (act === "show") { const it = find(id); if (it) showItem(it); }
     else if (act === "edit-item") openItemForm(id);
     else if (act === "add-pin") startPick((ll) => openItemForm(null, ll));
     else if (act === "back") openEditor("pins");
     else if (act === "del-item") { if (confirm("Delete this pin?")) { cfg.items = cfg.items.filter((x) => x.id !== id); save(); drawPins(); openEditor("pins"); } }
     else if (act === "add") {
       const key = b.dataset.list;
-      const blank = { layers: { id: "layer-" + (cfg.layers.length + 1), name: "New layer", icon: "⭐", color: "#a78bfa" }, hotlines: { name: "", phone: "" }, news: { title: "", time: new Date().toISOString().slice(0, 16), link: "" }, faq: { q: "", a: "" }, links: { label: "", url: "" } }[key];
+      const blank = { layers: { id: "layer-" + (cfg.layers.length + 1), name: "New layer", icon: "⭐", color: "#a78bfa" }, dates: { date: new Date().toISOString().slice(0, 10), title: "", item: "" }, hotlines: { name: "", phone: "" }, news: { title: "", time: new Date().toISOString().slice(0, 16), link: "" }, faq: { q: "", a: "" }, links: { label: "", url: "" } }[key];
       cfg[key].push(blank); save(); refreshAll(); openEditor();
     } else if (act === "del") { cfg[b.dataset.list].splice(+b.dataset.i, 1); save(); refreshAll(); openEditor(); }
-    else if (act === "set-center") { if (!map) return; const c = map.getCenter(); cfg.center = [+c.lat.toFixed(5), +c.lng.toFixed(5)]; cfg.zoom = +map.getZoom().toFixed(1); save(); toast("Start view saved."); }
+    else if (act === "set-center") { if (!map) return; const o = offset(), el = map.getContainer(), c = map.unproject([el.clientWidth / 2 + o[0], el.clientHeight / 2 + o[1]]); cfg.center = [+c.lat.toFixed(5), +c.lng.toFixed(5)]; cfg.zoom = +map.getZoom().toFixed(1); cfg.pitch = Math.round(map.getPitch()); cfg.bearing = Math.round(map.getBearing()); save(); toast("Start view saved."); }
     else if (act === "reload-sheet") { await loadSheet(true); }
     else if (act === "dl-js") { download("my-dashboard.js", `/*\n * YOUR LIVE DASHBOARD — made with the ✎ Edit button. Edit by hand or with the editor again.\n */\nwindow.MY_DASHBOARD = ${JSON.stringify(cfg, null, 2)};\n`, "text/javascript"); toast("Downloaded. Put it in this folder in place of the old my-dashboard.js."); }
     else if (act === "ai-copy") {
@@ -465,9 +792,10 @@
       try {
         const next = readAiAnswer($("#ai-answer").value);
         if (!Array.isArray(next.items) && !Array.isArray(next.layers)) throw new Error("the answer has no items or layers");
+        if (!next.mapboxToken) next.mapboxToken = cfg.mapboxToken;
         cfg = next; normalise(cfg); if (!cfg.languages.includes(lang)) lang = cfg.languages[0];
-        hidden = new Set(); save(); refreshAll(); setBasemap(); loadSheet(false);
-        if (map) map.jumpTo({ center: [cfg.center[1], cfg.center[0]], zoom: cfg.zoom });
+        hidden = new Set(); stageOff = new Set(); save(); refreshAll(); setBasemap(); loadSheet(false);
+        if (map) map.jumpTo({ center: [cfg.center[1], cfg.center[0]], zoom: cfg.zoom, pitch: cfg.pitch, bearing: cfg.bearing });
         openEditor("ai"); toast(`Applied: ${cfg.items.length} pins, ${cfg.layers.length} layers. Download my-dashboard.js to keep it.`);
       } catch (err) { toast("Couldn't use that answer: " + err.message + ". Ask the AI for the whole JSON in one code block."); }
     }
@@ -497,9 +825,9 @@
     a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
-  const COLS = ["layer", "title", "lat", "lng", "level", "note", "time", "source", "link", "icon"];
+  const COLS = ["id", "layer", "title", "lat", "lng", "stage", "progress", "opens", "year", "value", "km", "level", "note", "time", "source", "link", "icon"];
   const cell = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  function toCsv(items) { return [COLS.join(","), ...items.map((i) => COLS.map((k) => cell(k === "title" || k === "note" || k === "source" ? tx(i[k]) : i[k])).join(","))].join("\n"); }
+  function toCsv(items) { return [COLS.join(","), ...items.map((i) => COLS.map((k) => cell(["title", "note", "source", "progress", "opens", "value"].includes(k) ? tx(i[k]) : i[k])).join(","))].join("\n"); }
   function parseCsv(text) {
     const rows = []; let row = [], c = "", q = false;
     for (let i = 0; i < text.length; i++) {
@@ -531,16 +859,18 @@ RULES:
 - Keep the same structure and field names. Don't remove things I didn't ask about.
 - Text can be a plain string, or one per language like {"en": "Road closed", "th": "ถนนปิด"}. "languages" lists the languages in use, e.g. ["en"] or ["en","th"] (first = default). When there are two, give every text both.
 - "layers": the chips. Each {"id": "short-id", "name": text, "icon": "emoji", "color": "#hex"}.
-- "items": the pins. Each needs "id" (unique), "layer" (a layer id), "title", "lat" and "lng" (numbers). Optional: "level" ("normal" | "watch" | "warning" | "severe"), "note", "time" ("YYYY-MM-DDTHH:MM"), "source", "link", "icon".
+- "items": the pins. Each needs "id" (unique), "layer" (a layer id), "title", "lat" and "lng" (numbers). Optional: "level" ("normal" | "watch" | "warning" | "severe"), "note", "time" ("YYYY-MM-DDTHH:MM"; use T00:00 when only the date is known), "source", "link", "icon".
+- Projects also have: "stage" ("planned" | "construction" | "closed" | "open"), "progress" (published figures only, like "Civil works 40%, Train systems 8%"), "opens" (the date in words), "year" (the target opening year, a number), "value" (like "THB 83bn"), "km" (length of new rail, a number). Never estimate these. Keep each "id": the building outlines are matched by it.
+- "dates": [{"date": "YYYY-MM-DD", "title": text, "item": a pin's id}], shown as a countdown.
 - "status": {"level": one of the four levels, "message": text} is the coloured bar at the top.
 - "hotlines" [{name, phone}], "news" [{title, time, link}], "faq" [{q, a}], "links" [{label, url}].
-- "colors": background, panel, accent, action as "#hex". "font": a Google Fonts name. "basemap": "dark", "light" or "streets". "center": [latitude, longitude], "zoom": a number.
+- "colors": background, panel, accent, action as "#hex". "font": a Google Fonts name. "basemap": "dark", "light" or "streets". "center": [latitude, longitude], "zoom", "pitch" and "bearing": numbers. Leave "mapboxToken" as it is.
 - "sheetCsvUrl": a published Google Sheet CSV link, or "".
 - Use real, accurate coordinates and real phone numbers. Don't invent facts. If you aren't sure of something, leave it out and tell me after the code block what to check.
 
 CURRENT JSON:
 \`\`\`json
-${JSON.stringify(cfg, null, 2)}
+${JSON.stringify({ ...cfg, mapboxToken: "" }, null, 2)}
 \`\`\`
 `;
   }
@@ -575,13 +905,14 @@ ${JSON.stringify(cfg, null, 2)}
   let toastT;
   function toast(m) { const t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3500); }
 
-  function refreshAll() { applyLook(); renderTicker(); renderStatus(); drawPins(); clockTick(); }
+  function refreshAll() { applyLook(); renderTicker(); drawPins(); renderYear(); clockTick(); }
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (!$("#picking").hidden) endPick(false); else if (!$("#results").hidden) $("#results").hidden = true; else closeSheet();
+    if (!$("#picking").hidden) endPick(false); else if (tourT) stopTour(); else if (!sheet.hidden) closeSheet(); else if (selected) select(null);
   });
   refreshAll();
   setInterval(clockTick, 30000);
+  addEventListener("resize", renderYear);
   startMap();
   loadSheet(false);
 })();
