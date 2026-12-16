@@ -2,6 +2,38 @@
 
 What changed in these templates, newest first.
 
+## 2.0.0 · 2026-12-16 · Bangkok Development Watch: atlas redesign
+
+**Changed**
+- New look and layout, after goingup.city and the Skyscraper Center: a light "survey paper" atlas
+  with big numerals and monospace labels, a ledger table beside a framed map "plate", and white 3D
+  massing with buildings coloured by status. A dark mode switch follows the device by default.
+- The ledger replaces the floating cards and the bottom tab bar: totals (projects, published cost,
+  economic impact, cost by category), status filters, category chips that wrap, and a sortable table
+  that scrolls up and down. On phones it is a sheet you drag between three heights.
+- The ledger can be closed (and reopened from the map) and resized by dragging its edge.
+- The year ruler runs from 1990 to the last published opening date, with a TODAY mark. Behind today,
+  projects appear from the year work began and turn complete, stalled or demolished in their year.
+  The markers on the ruler jump to that year.
+- Logo in Bangkok green.
+
+**Added**
+- Past and abandoned projects since 1990: the Hopewell elevated railway, Sathorn Unique Tower, the
+  1970 Dusit Thani, BTS (1999), MRT Blue (2004), Suvarnabhumi (2006), Airport Rail Link (2010),
+  Purple (2016), Gold (2020), Red (2021), Yellow and Pink (2023) lines, MahaNakhon, ICONSIAM.
+- Public sector: Parliament (Sappaya-Sapasathan), Krung Thep Aphiwat, the Chaeng Watthana
+  Government Complex Zone C; and 974 OpenStreetMap buildings (under construction, government and
+  public, tall and dated). The 577 named ones are ledger rows in three "(OSM)" categories.
+- Zoning overlay: the 2013 Bangkok Comprehensive Plan, 607 zones, with land use, FAR and OSR on
+  tap. The new plan's map is only published as PDF, so the switch explains that and shows the
+  draft changes we track.
+- An interactive legend: status, OpenStreetMap buildings and zoning classes each filter the map.
+- New project fields: `start`, `end`, `impact`, and the `stalled` and `demolished` statuses,
+  in the editor, CSV and the "Use your AI" prompt.
+
+**Removed**
+- The news ticker (the News tab stays) and the pulsing status dot.
+
 ## 1.1.0 · 2026-12-14 · Use your own AI
 
 **Added**
